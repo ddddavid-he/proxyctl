@@ -1,7 +1,7 @@
 FROM debian@sha256:f324c7ff54321e8d9c588493a20244965938ce0aa50bbd1022d38010e9ffc4b1
 # Debian trixie-20260824 multi-architecture OCI index (amd64 and arm64).
 
-ARG STRONGSWAN_VERSION=6.0.1-6+deb13u7
+ARG STRONGSWAN_VERSION=6.0.1-6+deb13u9
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
@@ -10,6 +10,7 @@ RUN apt-get update \
        iproute2 \
        nftables \
        python3 \
+       libstrongswan=${STRONGSWAN_VERSION} \
        charon-systemd=${STRONGSWAN_VERSION} \
        strongswan-swanctl=${STRONGSWAN_VERSION} \
        libcharon-extauth-plugins=${STRONGSWAN_VERSION} \

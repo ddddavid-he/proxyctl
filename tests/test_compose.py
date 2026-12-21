@@ -36,8 +36,20 @@ class ComposeContractTests(unittest.TestCase):
     def test_runtime_image_is_digest_pinned_and_strongswan_is_exact(self):
         text = (ROOT / "deploy/compose/Dockerfile.runtime").read_text()
         self.assertRegex(text.splitlines()[0], r"^FROM debian@sha256:[0-9a-f]{64}$")
-        self.assertIn("ARG STRONGSWAN_VERSION=6.0.1-6+deb13u7", text)
-        self.assertIn("charon-systemd=${STRONGSWAN_VERSION}", text)
+        lock = (ROOT / "deploy/ikev2/packages.lock").read_text()
+        versions = dict(line.split("=", 1) for line in lock.splitlines() if "=" in line)
+        self.assertIn("libstrongswan", versions)
+        version = versions["libstrongswan"]
+        self.assertRegex(version, r"^\d+\.\d+\.\d+-\d+\+deb13u\d+$")
+        self.assertIn(f"ARG STRONGSWAN_VERSION={version}", text.splitlines())
+        for package in (
+            "libstrongswan", "charon-systemd", "strongswan-swanctl",
+            "libcharon-extauth-plugins", "libstrongswan-extra-plugins",
+            "libstrongswan-standard-plugins",
+        ):
+            with self.subTest(package=package):
+                self.assertEqual(versions[package], version)
+                self.assertIn(package + "=${STRONGSWAN_VERSION}", text.split())
         self.assertIn("       python3 \\\n", text)
         self.assertNotIn("python3-minimal", text)
 
