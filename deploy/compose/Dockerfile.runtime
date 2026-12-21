@@ -11,6 +11,7 @@ RUN apt-get update \
        nftables \
        python3 \
        libstrongswan=${STRONGSWAN_VERSION} \
+       strongswan-libcharon=${STRONGSWAN_VERSION} \
        charon-systemd=${STRONGSWAN_VERSION} \
        strongswan-swanctl=${STRONGSWAN_VERSION} \
        libcharon-extauth-plugins=${STRONGSWAN_VERSION} \

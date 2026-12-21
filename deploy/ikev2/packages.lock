@@ -1,5 +1,6 @@
 # Debian 13 (trixie), arm64. Installation remains an explicit host action.
 libstrongswan=6.0.1-6+deb13u9
+strongswan-libcharon=6.0.1-6+deb13u9
 charon-systemd=6.0.1-6+deb13u9
 strongswan-swanctl=6.0.1-6+deb13u9
 libcharon-extauth-plugins=6.0.1-6+deb13u9

@@ -43,7 +43,7 @@ class ComposeContractTests(unittest.TestCase):
         self.assertRegex(version, r"^\d+\.\d+\.\d+-\d+\+deb13u\d+$")
         self.assertIn(f"ARG STRONGSWAN_VERSION={version}", text.splitlines())
         for package in (
-            "libstrongswan", "charon-systemd", "strongswan-swanctl",
+            "libstrongswan", "strongswan-libcharon", "charon-systemd", "strongswan-swanctl",
             "libcharon-extauth-plugins", "libstrongswan-extra-plugins",
             "libstrongswan-standard-plugins",
         ):
