@@ -29,6 +29,7 @@ SCRIPT_PATH = pathlib.Path(__file__).resolve()
 # also embedded at the release root as verify-release.py so a source checkout
 # is not required for independent verification.
 ROOT = SCRIPT_PATH.parent if (SCRIPT_PATH.parent / "upstream-lock.json").is_file() else SCRIPT_PATH.parents[2]
+CLI_LICENSE = "LicenseRef-MITNC-1.0"
 ALLOWED_BUILDERS = {"github", "local", "self-hosted"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 OID_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -159,7 +160,7 @@ def load_lock(path: pathlib.Path) -> dict:
     return lock
 
 
-def validate_license_inventory(lock: dict, path: pathlib.Path) -> None:
+def validate_license_inventory(lock: dict, path: pathlib.Path, *, cli_license: str = CLI_LICENSE) -> None:
     try:
         inventory = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:
@@ -168,8 +169,8 @@ def validate_license_inventory(lock: dict, path: pathlib.Path) -> None:
     if not isinstance(components, list):
         raise ReleaseError("license inventory has an unsupported schema")
     licenses = {item.get("name"): item.get("license") for item in components if isinstance(item, dict)}
-    if licenses.get("proxyctl") != "MIT":
-        raise ReleaseError("license inventory must explicitly record proxyctl as MIT")
+    if licenses.get("proxyctl") != cli_license:
+        raise ReleaseError(f"license inventory must explicitly record proxyctl as {cli_license}")
     for item in lock["upstreams"].values():
         if licenses.get(item["outputName"]) != item["license"]:
             raise ReleaseError(f"license inventory mismatch for {item['outputName']}")
@@ -316,8 +317,12 @@ def make_sbom(stage: pathlib.Path, role: str, version: str, commit: str, lock_it
         "name": role_spec(role, goarch)["bundle"],
         "documentNamespace": f"https://proxyctl.example/spdx/{commit}/{role}/{role_spec(role, goarch)['goarch']}/{version}",
         "creationInfo": {"created": "1970-01-01T00:00:00Z", "creators": ["Tool: scripts/release/release.py"]},
+        "hasExtractedLicensingInfos": [{
+            "licenseId": CLI_LICENSE,
+            "extractedText": (stage / "LICENSE").read_text(encoding="utf-8"),
+        }],
         "packages": [
-            {"name": "proxyctl", "SPDXID": "SPDXRef-Package-proxyctl", "versionInfo": version, "downloadLocation": "NOASSERTION", "filesAnalyzed": False, "licenseConcluded": "MIT", "licenseDeclared": "MIT", "copyrightText": "Copyright (c) 2026 proxyctl contributors", "externalRefs": [{"referenceCategory": "OTHER", "referenceType": "source-commit", "referenceLocator": commit}]},
+            {"name": "proxyctl", "SPDXID": "SPDXRef-Package-proxyctl", "versionInfo": version, "downloadLocation": "NOASSERTION", "filesAnalyzed": False, "licenseConcluded": CLI_LICENSE, "licenseDeclared": CLI_LICENSE, "copyrightText": "Copyright (c) 2026 proxyctl contributors", "externalRefs": [{"referenceCategory": "OTHER", "referenceType": "source-commit", "referenceLocator": commit}]},
             *[
                 {"name": item["outputName"], "SPDXID": "SPDXRef-Package-upstream-" + name, "versionInfo": item["version"], "downloadLocation": item["url"], "filesAnalyzed": False, "licenseConcluded": item["license"], "licenseDeclared": item["license"], "copyrightText": "NOASSERTION", "checksums": [{"algorithm": "SHA256", "checksumValue": item["sha256"]}]}
                 for name, item in lock_items
@@ -390,6 +395,7 @@ def build_bundle(args: argparse.Namespace) -> pathlib.Path:
         for source, destination, mode in spec["extra_files"]:
             copy_file(stage, ROOT / source, destination, mode)
         copy_file(stage, ROOT / "deploy/tmpfiles.d/private-proxy.conf", "tmpfiles.d/private-proxy.conf")
+        copy_file(stage, ROOT / "LICENSE", "LICENSE")
         copy_file(stage, ROOT / "release/licenses.json", "licenses.json")
         copy_file(stage, args.lock, "upstream-lock.json")
         copy_file(stage, ROOT / "scripts/release/release.py", "verify-release.py", 0o755)
@@ -503,7 +509,9 @@ def verify_bundle(path: pathlib.Path, expected_role: str | None = None) -> dict:
         ]
         if manifest.get("additionalUpstreams", []) != expected_additional:
             raise ReleaseError("manifest additional upstreams do not match embedded lock")
-        validate_license_inventory(embedded_lock, root / "licenses.json")
+        # Earlier MIT bundles did not ship a standalone LICENSE.
+        cli_license = CLI_LICENSE if (root / "LICENSE").is_file() else "MIT"
+        validate_license_inventory(embedded_lock, root / "licenses.json", cli_license=cli_license)
         if manifest.get("toolchain", {}).get("go") != embedded_lock["goToolchain"]:
             raise ReleaseError("manifest toolchain does not match embedded lock")
         expected_manifest_files = file_records(root, {"manifest.json", "SHA256SUMS"})
@@ -512,6 +520,16 @@ def verify_bundle(path: pathlib.Path, expected_role: str | None = None) -> dict:
         sbom = json.loads((root / "sbom.spdx.json").read_text())
         if sbom.get("spdxVersion") != "SPDX-2.3" or not sbom.get("packages") or not sbom.get("files"):
             raise ReleaseError("SPDX SBOM is incomplete")
+        cli = next((p for p in sbom["packages"] if isinstance(p, dict) and p.get("name") == "proxyctl"), {})
+        if cli.get("licenseDeclared") != cli_license or cli.get("licenseConcluded") != cli_license:
+            raise ReleaseError("SPDX proxyctl license does not match license inventory")
+        if cli_license == CLI_LICENSE:
+            text = (root / "LICENSE").read_text(encoding="utf-8")
+            if not text.strip() or not any(
+                isinstance(info, dict) and info.get("licenseId") == CLI_LICENSE and info.get("extractedText") == text
+                for info in sbom.get("hasExtractedLicensingInfos", [])
+            ):
+                raise ReleaseError("SPDX extracted license does not match LICENSE")
         expected_sbom_records = file_records(
             root,
             {"sbom.spdx.json", "provenance.intoto.jsonl", "manifest.json", "SHA256SUMS"},

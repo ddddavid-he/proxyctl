@@ -3,7 +3,7 @@
   "components": [
     {
       "name": "proxyctl",
-      "license": "MIT",
+      "license": "LicenseRef-MITNC-1.0",
       "source": "repository source commit recorded in manifest.json"
     },
     {

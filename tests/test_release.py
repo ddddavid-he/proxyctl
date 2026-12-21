@@ -164,6 +164,7 @@ class BundleVerificationTests(unittest.TestCase):
             release.write_file(root, "mihomo", b"mihomo", 0o755)
         release.write_file(root, "hysteria", b"hysteria", 0o755)
         release.copy_file(root, ROOT / "upstream-lock.json", "upstream-lock.json")
+        release.copy_file(root, ROOT / "LICENSE", "LICENSE")
         release.copy_file(root, ROOT / "release/licenses.json", "licenses.json")
         lock = release.load_lock(ROOT / "upstream-lock.json")
         lock_item = lock["upstreams"][spec["upstream"]]
@@ -203,6 +204,19 @@ class BundleVerificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             manifest = release.verify_bundle(self.make_bundle(temp), "gateway")
             self.assertEqual(manifest["role"], "gateway")
+
+    def test_bundle_includes_cli_license_and_keeps_upstream_licenses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.make_bundle(temp)
+            stage = pathlib.Path(temp, "stage")
+            sbom = json.loads((stage / "sbom.spdx.json").read_text())
+            licenses = {p["name"]: p["licenseDeclared"] for p in sbom["packages"]}
+            self.assertEqual(licenses, {
+                "proxyctl": "LicenseRef-MITNC-1.0", "mihomo": "GPL-3.0-or-later", "hysteria": "MIT",
+            })
+            self.assertEqual(sbom["hasExtractedLicensingInfos"], [{
+                "licenseId": "LicenseRef-MITNC-1.0", "extractedText": (ROOT / "LICENSE").read_text(),
+            }])
 
     def test_both_roles_verify_on_both_linux_architectures(self):
         for role in release.ROLE_SPECS:

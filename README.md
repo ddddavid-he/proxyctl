@@ -153,6 +153,6 @@ components. Deployment, certificates and firewall administration remain external
 
 ## License
 
-The control CLI is MIT; see [LICENSE](LICENSE). The customized Mihomo engine
+The control CLI uses [MITNC-1.0](LICENSE). The customized Mihomo engine
 and its extension are GPL-3.0-or-later; release bundles include the modified
 engine source and build manifest. See [engine integration](engine/mihomo/README.md).
